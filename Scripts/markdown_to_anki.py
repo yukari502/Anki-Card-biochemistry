@@ -25,7 +25,9 @@ from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 APP_TITLE = "Anki ↔ Markdown 往返工具"
 MODEL_ID = 2_026_082_901
+MODEL_WITH_SOURCE_ID = 2_026_090_301
 ROUNDTRIP_MANIFEST = ".anki-roundtrip.json"
+INDEX_FILENAME = "index.md"
 FIELD_SEPARATOR = "\x1f"
 INVALID_WINDOWS_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 IGNORED_DIR_NAMES = {"media", "scripts", "unreferenced_media", "__pycache__"}
@@ -80,6 +82,7 @@ ANY_HTML_IMAGE_RE = re.compile(
 MERMAID_RE = re.compile(
     r"(?ms)^[ \t]*```[ \t]*mermaid[ \t]*\n(.*?)^[ \t]*```[ \t]*$"
 )
+MATHJAX_RE = re.compile(r"(?s)\\\[.*?\\\]|\\\(.*?\\\)")
 
 CARD_CSS = r"""
 .card {
@@ -116,6 +119,15 @@ CARD_CSS = r"""
   font-weight: 400;
   text-align: left;
 }
+.original-material {
+  margin-top: 28px;
+  padding: 14px;
+  border-radius: 8px;
+  background: #f4f4f5;
+  color: #666;
+  font-size: 14px;
+}
+.original-material strong { display: block; margin-bottom: 10px; }
 mark {
   padding: 0.08em 0.22em;
   border-radius: 0.22em;
@@ -157,6 +169,7 @@ hr#answer { margin: 26px 0; border: 0; border-top: 2px solid #e2ded5; }
 .nightMode.card { background: #121212; color: #e0e0e0; }
 .nightMode .apple-card { background: #1e1e1e; border-color: #333; box-shadow: none; }
 .nightMode .front-side, .nightMode .back-side { color: #e0e0e0; }
+.nightMode .original-material { background: #2a2a2a; color: #aaa; }
 .nightMode mark { background: #9a7b00; }
 .nightMode th { background: #333; }
 .nightMode th, .nightMode td { border-color: #666; }
@@ -175,6 +188,22 @@ BACK_TEMPLATE = r"""<div class="apple-card">
   <div class="front-side">{{Front}}</div>
   <hr id=answer>
   <div class="back-side">{{Back}}</div>
+</div>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'default' });
+</script>
+"""
+BACK_TEMPLATE_WITH_SOURCE = r"""<div class="apple-card">
+  <div class="front-side">{{Front}}</div>
+  <hr id=answer>
+  <div class="back-side">{{Back}}</div>
+  {{#OriginalMaterial}}
+  <div class="original-material">
+    <strong>Original Material:</strong>
+    {{OriginalMaterial}}
+  </div>
+  {{/OriginalMaterial}}
 </div>
 <script type="module">
   import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
@@ -366,7 +395,7 @@ def _convert_images(
 
 
 def markdown_to_html(text: str) -> str:
-    """把 Markdown 转为 HTML，同时保护 Anki MathJax 定界符。"""
+    """把 Markdown 转为 HTML，同时完整保护 Anki MathJax 公式。"""
     try:
         import markdown
     except ImportError as exc:
@@ -374,23 +403,24 @@ def markdown_to_html(text: str) -> str:
             "缺少 Markdown 库。请先运行：python -m pip install -r Scripts/requirements.txt"
         ) from exc
 
-    math_tokens = {
-        r"\(": "ANKI_MATH_INLINE_OPEN_7F3A",
-        r"\)": "ANKI_MATH_INLINE_CLOSE_7F3A",
-        r"\[": "ANKI_MATH_BLOCK_OPEN_7F3A",
-        r"\]": "ANKI_MATH_BLOCK_CLOSE_7F3A",
-    }
-    protected = text
-    for delimiter, token in math_tokens.items():
-        protected = protected.replace(delimiter, token)
+    math_segments: dict[str, str] = {}
+
+    def protect_math(match: re.Match[str]) -> str:
+        token = f"ANKIMATHSEGMENT{len(math_segments)}TOKEN7F3A"
+        math_segments[token] = match.group(0)
+        return token
+
+    # 只保护定界符仍会让 Markdown 把数组换行符 \\ 缩成 \；因此需要
+    # 暂存整段公式，待 Markdown 完成后再以 HTML 安全文本原样放回。
+    protected = MATHJAX_RE.sub(protect_math, text)
 
     rendered = markdown.markdown(
         protected,
         extensions=["fenced_code", "tables", "sane_lists"],
         output_format="html5",
     )
-    for delimiter, token in math_tokens.items():
-        rendered = rendered.replace(token, delimiter)
+    for token, formula in math_segments.items():
+        rendered = rendered.replace(token, html.escape(formula, quote=False))
     return rendered
 
 
@@ -411,6 +441,61 @@ def _find_markdown_files(folder: Path) -> list[Path]:
             continue
         files.append(path)
     return sorted(files, key=lambda item: item.relative_to(folder).as_posix().casefold())
+
+
+def _front_index_sort_key(value: str) -> tuple[object, ...]:
+    return tuple(
+        int(part) if part.isdigit() else part.casefold()
+        for part in re.split(r"(\d+)", value)
+    )
+
+
+def _front_index_summary(value: str, limit: int = 120) -> str:
+    summary = " ".join(value.split())
+    return summary if len(summary) <= limit else f"{summary[: limit - 1]}…"
+
+
+def write_front_index(
+    source_root: Path,
+    markdown_files: list[Path] | None = None,
+    log: Callable[[str], None] = print,
+) -> Path:
+    """按目录汇总所有有效卡片的 Front，并写入牌组根目录 index.md。"""
+    source_root = source_root.expanduser().resolve()
+    if not source_root.is_dir():
+        raise NotADirectoryError(f"牌组文件夹不存在：{source_root}")
+    files = markdown_files if markdown_files is not None else _find_markdown_files(source_root)
+    fronts_by_section: dict[str, list[str]] = defaultdict(list)
+
+    for markdown_path in files:
+        text = markdown_path.read_text(encoding="utf-8-sig")
+        cards, _ = parse_cards(text)
+        relative_parent = markdown_path.relative_to(source_root).parent
+        section = (
+            relative_parent.as_posix()
+            if relative_parent != Path(".")
+            else "主牌组"
+        )
+        fronts_by_section[section].extend(card.front for card in cards)
+
+    total_cards = sum(len(fronts) for fronts in fronts_by_section.values())
+    lines = [
+        f"# {source_root.name}卡片索引",
+        "",
+        f"共 {total_cards} 张卡片，按章节列出 Front。",
+        "",
+    ]
+    for section in sorted(fronts_by_section, key=_front_index_sort_key):
+        fronts = fronts_by_section[section]
+        lines.extend([f"## {section}（{len(fronts)} 张）", ""])
+        for number, front in enumerate(fronts, start=1):
+            lines.append(f"- Front {number}：{_front_index_summary(front)}")
+        lines.append("")
+
+    index_path = source_root / INDEX_FILENAME
+    index_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    log(f"已更新 Front 索引：{index_path}（{total_cards} 张）")
+    return index_path
 
 
 def _load_roundtrip_manifest(source_root: Path) -> dict[str, object] | None:
@@ -576,6 +661,7 @@ def build_anki_package(
         default_output = source_path / f"{source_path.name}.apkg"
         if not markdown_files:
             raise ValueError("所选文件夹及其子文件夹中没有 Markdown 文件。")
+        write_front_index(source_root, markdown_files, log)
     else:
         raise FileNotFoundError(f"所选路径不存在：{source_path}")
 
@@ -591,6 +677,23 @@ def build_anki_package(
                 "name": "问答卡",
                 "qfmt": FRONT_TEMPLATE,
                 "afmt": BACK_TEMPLATE,
+            }
+        ],
+        css=CARD_CSS,
+    )
+    source_model = genanki.Model(
+        MODEL_WITH_SOURCE_ID,
+        "Markdown 转 Anki 模板（含原始材料）",
+        fields=[
+            {"name": "Front"},
+            {"name": "Back"},
+            {"name": "OriginalMaterial"},
+        ],
+        templates=[
+            {
+                "name": "问答卡",
+                "qfmt": FRONT_TEMPLATE,
+                "afmt": BACK_TEMPLATE_WITH_SOURCE,
             }
         ],
         css=CARD_CSS,
@@ -765,7 +868,7 @@ def build_anki_package(
                         f"{card.model_id}"
                     )
             else:
-                note_model = default_model
+                note_model = source_model if card.original_material else default_model
 
             field_values = {
                 "Front": front_html,

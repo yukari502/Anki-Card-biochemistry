@@ -13,7 +13,7 @@
 - 递归查找 `.md` / `.markdown` 文件，将子文件夹映射为多层 subdeck，并自动忽略隐藏文件/目录、`media/`、`Scripts/`、`unreferenced_media/`、`__pycache__/` 以及 `README.md`、`manual.md`、`index.md` 等非卡片文档。
 - 标准 Markdown 转 HTML，包括加粗、列表、表格、普通代码块。
 - 保留原生 HTML，例如 `<mark>`，并提供对应高亮样式。
-- 保护 Anki MathJax 定界符 `\(...\)` 与 `\[...\]`，避免 Markdown 转换破坏反斜杠。
+- 保护整段 Anki MathJax 公式（`\(...\)` 与 `\[...\]`），避免 Markdown 转换破坏反斜杠或矩阵换行 `\\`。
 - 将 Mermaid 围栏代码块转换为 `<div class="mermaid">`，在正反面模板中加载 Mermaid 10。
 - 将 Markdown 图片语法（`![说明](media/图片.png)` / `![说明](/media/图片.png)`）以及 HTML 图片标签（`<img src="media/...">` / `<img src="/media/...">`）转换为 Anki 图片标签并打包媒体。
 - 图片不存在时只记录警告并跳过，不中断整个牌组。
@@ -21,6 +21,7 @@
 - 使用后台线程执行构建和导出，GUI 在处理期间仍可刷新日志。
 - 采用参考 Apple 风格的卡片布局，支持自适应字号、黄色 `<mark>` 高亮、图片尺寸限制、表格、代码块和夜间模式。
 - 模型 ID、牌组 ID 和卡片 GUID 均采用固定或确定性生成策略，支持重复生成后导入更新。
+- 文件夹模式构建时会自动更新根目录 `index.md`（按自然排序列出全部有效卡片的 Front 索引）。
 
 已做过端到端验证：多 Chapter subdeck、两个 Chapter 的同名图片、MathJax、Mermaid、Markdown 表格、缺失图片、单文件模式，以及修改 Back 后卡片 GUID 保持不变。
 
@@ -120,6 +121,7 @@ python Scripts/markdown_to_anki.py build "生物化学" -o "重新生成.apkg"
 │  ├─ manual.md
 │  ├─ requirements.txt
 │  └─ run.bat
+├─ .gitignore
 ├─ README.md
 ├─ index.md
 ├─ 生物化学.apkg
@@ -168,7 +170,7 @@ flowchart LR
 ---
 ````
 
-文件统一使用 UTF-8；UTF-8 BOM 也受支持。若使用包含 `OriginalMaterial` 字段的往返导出笔记，还可在 `### Back` 之后保留可选的 `### OriginalMaterial` 段落（默认模板无此字段，若强行添加会发出警告并忽略）。
+文件统一使用 UTF-8；UTF-8 BOM 也受支持。若卡片包含 `### OriginalMaterial` 段落，打包时会自动选用含原始材料字段的模型（`MODEL_WITH_SOURCE_ID = 2_026_090_301`）予以保留；往返导出模式下也会按原模型元数据保留字段。
 
 ## 稳定 ID 设计
 
@@ -204,7 +206,7 @@ flowchart LR
 
 ### 维护时绝对不要随意修改
 
-- `MODEL_ID = 2_026_082_901`：修改后 Anki 会把模板视为另一种笔记类型。
+- `MODEL_ID = 2_026_082_901` 与 `MODEL_WITH_SOURCE_ID = 2_026_090_301`：修改后 Anki 会把模板视为另一种笔记类型。
 - GUID 命名空间 `markdown-to-anki-v1`：修改会让所有使用新算法的卡片变成新卡。
 - `stable_deck_id()` 的摘要算法：修改会改变牌组 ID。
 - 已发布卡片的 `anki-id`。
@@ -239,8 +241,9 @@ Ch.27 核酸的降解和核苷酸的代谢/
 - `parse_cards()`：分割并验证卡片，读取可选的 `anki-id`、`anki-guid`、`anki-model-id`、`anki-tags`、`anki-raw-html` 与 `OriginalMaterial`。
 - `_convert_images()`：定位图片、校验路径安全、处理缺失和同名冲突、生成 HTML `<img>`。
 - `_convert_mermaid()`：把 Mermaid 围栏转换成可渲染容器。
-- `markdown_to_html()`：保护 MathJax 后执行 Markdown 转换。
+- `markdown_to_html()`：保护整段 MathJax 公式后执行 Markdown 转换。
 - `_find_markdown_files()`：发现文件夹模式下的卡片 Markdown 文件，忽略隐藏项、`media/`、`Scripts/`、`unreferenced_media/`、`__pycache__/` 和说明文档。
+- `write_front_index()`：文件夹模式下自动汇总全部有效卡片 Front 并更新 `index.md`。
 - `build_anki_package()`：建立模型、主牌组/subdeck、稳定 GUID、媒体暂存并写出 `.apkg`。
 - `export_anki_package()`：从 `.apkg` 导出 Markdown、媒体及往返元数据。
 - `AnkiMarkdownApp`：在同一窗口提供两个转换方向，并在后台线程执行和记录日志。
