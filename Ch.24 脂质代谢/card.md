@@ -171,8 +171,6 @@
   由 \(\beta\)-酮脂酰-CoA 硫解酶催化，消耗 1 分子游离的 \(\text{CoA-SH}\)，生成乙酰-CoA 及缩短 2 个碳原子的脂酰-CoA：
   \[ \text{R-CO-CH}_2\text{-CO-SCoA} + \text{CoA-SH} \xrightarrow{\beta\text{-酮脂酰-CoA硫解酶}} \text{R-CO-SCoA} + \text{CH}_3\text{-CO-SCoA (乙酰-CoA)} \]
 
----
-
 **4. 能量计算（以 16 碳软脂酸/棕榈酸彻底氧化为例）**
 软脂酸（\(16\text{C}\)）需经 **7 次** \(\beta\)-氧化循环，产生 **8 分子** 乙酰-CoA：
 * **\(\beta\)-氧化循环产能**：
