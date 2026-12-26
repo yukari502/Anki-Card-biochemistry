@@ -28,6 +28,23 @@ MODEL_ID = 2_026_082_901
 ROUNDTRIP_MANIFEST = ".anki-roundtrip.json"
 FIELD_SEPARATOR = "\x1f"
 INVALID_WINDOWS_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+IGNORED_DIR_NAMES = {"media", "scripts", "unreferenced_media", "__pycache__"}
+IGNORED_FILE_NAMES = {
+    "readme.md",
+    "readme.markdown",
+    "manual.md",
+    "manual.markdown",
+    "index.md",
+    "index.markdown",
+    "plan.md",
+    "plan.markdown",
+    "使用说明.md",
+    "使用说明.markdown",
+    "changelog.md",
+    "contributing.md",
+    "license.md",
+    "agents.md",
+}
 
 CARD_SEPARATOR_RE = re.compile(r"(?m)^\s*---\s*$")
 CARD_ID_RE = re.compile(
@@ -354,7 +371,7 @@ def markdown_to_html(text: str) -> str:
         import markdown
     except ImportError as exc:
         raise RuntimeError(
-            "缺少 Markdown 库。请先运行：python -m pip install -r requirements.txt"
+            "缺少 Markdown 库。请先运行：python -m pip install -r Scripts/requirements.txt"
         ) from exc
 
     math_tokens = {
@@ -378,13 +395,19 @@ def markdown_to_html(text: str) -> str:
 
 
 def _find_markdown_files(folder: Path) -> list[Path]:
-    """递归查找牌组文件夹中的 Markdown，忽略隐藏目录与 media 目录。"""
+    """递归查找牌组文件夹中的 Markdown，忽略隐藏项、media、Scripts 及无关说明文档。"""
     files: list[Path] = []
     for path in folder.rglob("*"):
         if not path.is_file() or path.suffix.lower() not in {".md", ".markdown"}:
             continue
-        relative_parts = path.relative_to(folder).parts[:-1]
-        if any(part.lower() == "media" or part.startswith(".") for part in relative_parts):
+        relative = path.relative_to(folder)
+        relative_dirs = relative.parts[:-1]
+        if any(
+            part.casefold() in IGNORED_DIR_NAMES or part.startswith(".")
+            for part in relative_dirs
+        ):
+            continue
+        if path.name.startswith(".") or path.name.casefold() in IGNORED_FILE_NAMES:
             continue
         files.append(path)
     return sorted(files, key=lambda item: item.relative_to(folder).as_posix().casefold())
@@ -533,7 +556,7 @@ def build_anki_package(
         import genanki
     except ImportError as exc:
         raise RuntimeError(
-            "缺少 genanki 库。请先运行：python -m pip install -r requirements.txt"
+            "缺少 genanki 库。请先运行：python -m pip install -r Scripts/requirements.txt"
         ) from exc
 
     source_path = source_path.expanduser().resolve()
