@@ -30,7 +30,7 @@
 完整闭环分为五步：
 
 1. **整理资料并生成 Markdown 卡片**：按 `### Front` / `### Back` 格式编写或借助 AI 工具生成卡片，要求每张卡以独占一行的 `---` 分隔结束。
-2. **积累 Markdown**：按课程、章节保存到主牌组文件夹中的不同 Chapter 子目录（本仓库使用 `Ch.01 ...` 至 `Ch.37 ...` 目录下的 `card.md`）。
+2. **积累 Markdown**：按课程、章节保存到主牌组文件夹中的不同 Chapter 子目录（本仓库使用 `Ch.01 ...` 至 `Ch.36 Others` 目录下的 `card.md`）。
 3. **准备媒体**：截图或保存教材图片，放在对应 Markdown 同目录的 `media/` 文件夹，并使用标准 Markdown 或 HTML 图片语法引用。
 4. **生成牌组**：使用本工具选择单个 Markdown 或主牌组文件夹（如本仓库根目录），生成 `.apkg`。
 5. **导入和增量更新**：导入 Anki；以后补充答案或添加卡片后重新生成并再次导入，稳定 GUID 会让已有卡片得到更新。
@@ -112,7 +112,7 @@ python Scripts/markdown_to_anki.py build "生物化学" -o "重新生成.apkg"
 │     ├─ image.png
 │     └─ image2.png
 ├─ ...
-├─ Ch.37 Others/
+├─ Ch.36 Others/
 │  ├─ card.md
 │  └─ media/
 │     └─ antibodies.jpeg
@@ -135,7 +135,7 @@ python Scripts/markdown_to_anki.py build "生物化学" -o "重新生成.apkg"
 - `生物化学::Ch.01 生命的分子基础`
 - `生物化学::Ch.02 氨基酸、肽和蛋白质`
 - ……
-- `生物化学::Ch.37 Others`
+- `生物化学::Ch.36 Others`
 
 若存在更深层子目录（如 `Ch.03/Section01_糖酵解/cards.md`），则会映射为 `主牌组::Ch.03::Section01_糖酵解`。文件夹模式默认输出到 `<牌组根目录>/<文件夹名>.apkg`；单文件模式输出到 Markdown 同目录下的同名 `.apkg`。
 
