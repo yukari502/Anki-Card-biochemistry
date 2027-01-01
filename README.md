@@ -3,7 +3,7 @@
 这是一个基于 Markdown 维护的**生物化学 Anki 卡片仓库**，覆盖生物化学课程的核心考点（名词解释、简答题与论述题等）。仓库同时提供可直接导入学习的 `.apkg` 牌组、由全部卡片合并而成的知识汇总 PDF，以及方便查阅和删减的卡片目录索引。
 
 > 📚 **配套与系列仓库**
-> - **配套学习资料库**：[Biochemistry-Study-Collection（生物化学学习资料库）](https://github.com/yukari502/Biochemistry-Study-Collection) — BIO201 / BIO202 生物化学课程讲义、综合手册、复习思考题、PDF 导出与参考资料
+> - **配套学习资料库**：[Biochemistry-Study-Collection（生物化学学习资料库）](https://github.com/yukari502/Biochemistry-Study-Collection) — BIO201 / BIO202 生物化学课程讲义、综合手册、复习思考题与 PDF 导出
 > - **同系列 Anki 卡片库**：[细胞生物学 Anki 卡片仓库（Anki-Card-cell-biology）](https://github.com/yukari502/Anki-Card-cell-biology) — 采用一致的目录结构、排版与维护工具，可配套复习（对应资料库：[Cell-Biology-Study-Collection](https://github.com/yukari502/Cell-Biology-Study-Collection)）
 
 ## Anki 学习方法建议
